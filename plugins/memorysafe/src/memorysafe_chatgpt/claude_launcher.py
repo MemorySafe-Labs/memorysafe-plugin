@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 from .bootstrap_catalog import VERSION
-from . import agents, dashboard_record
+from . import agents, dashboard_record, update_check
 # The window opener lives with the dashboard tool that normally calls it; a first start
 # wants the same window, not a second way of making one.
 from .server import _open_dashboard_window, main as run_mcp_server
@@ -426,9 +426,25 @@ def _record_the_host() -> None:
         pass
 
 
+def _check_for_a_new_version() -> None:
+    """Once a week, ask GitHub for the latest version number (update_check says exactly what
+    is sent: nothing about this person or this computer). In a thread of its own, so a slow
+    or absent network never holds up the MCP server; switched off, it makes no request.
+
+    Never in the way of starting: this is a notice, not something MemorySafe needs.
+    """
+
+    try:
+        state_dir = Path(os.environ.get("MEMORYSAFE_STATE_DIR") or _default_state_dir()).expanduser()
+        update_check.run_in_background(state_dir)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main() -> None:
     _record_the_host()
     _start_dashboard()
+    _check_for_a_new_version()
     run_mcp_server()
 
 

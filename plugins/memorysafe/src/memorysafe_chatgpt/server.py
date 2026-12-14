@@ -68,6 +68,9 @@ class RememberResult(LeanResult):
     conflict_id: int | None = None
     lifecycle_reason: str | None = None
     evicted_memory_ids: list[str] = []
+    # Set only when this save left the store nearly full (plans.nearly_full_note): tell the
+    # person before a save is refused.
+    room_note: str | None = None
 
 
 class MemoryMatch(BaseModel):

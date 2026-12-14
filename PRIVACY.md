@@ -1,7 +1,7 @@
 # MemorySafe Privacy Policy
 
-**Effective date:** November 17, 2026  
-**Version:** 0.4
+**Effective date:** November 18, 2026  
+**Version:** 0.5
 
 This Privacy Policy explains how MemorySafe Labs Inc. ("MemorySafe Labs," "we," "us," or "our") handles personal information in connection with the MemorySafe software, connector, dashboard, and support activities ("MemorySafe").
 
@@ -27,6 +27,7 @@ MemorySafe Labs Inc. is a corporation incorporated under the Canada Business Cor
 - Automatic Mode is optional and off by default for a new installation.
 - Automatic Mode is designed to save only short, directly stated, durable, non-sensitive facts from chats where MemorySafe is selected. It declines questions, passing remarks and instructions meant for one piece of work.
 - MemorySafe does not currently add application-level encryption to its local database.
+- Once a week, MemorySafe on your computer asks GitHub for the number of the latest MemorySafe version, so your assistant and the dashboard can tell you when a new one is out. The request holds no memory content and nothing that identifies you or your installation. GitHub receives the internet (IP) address it came from, as any website does, and counts the request as a download; we see only the weekly total. You can switch the check off (Section 3.8).
 
 ## 3. Information MemorySafe may handle
 
@@ -66,11 +67,23 @@ If you contact us, we may receive your name, email address, message, diagnostic 
 
 ### 3.6 Information we do not intentionally collect centrally
 
-MemorySafe contains no MemorySafe Labs analytics or telemetry service that centrally receives your complete local memory database. We do not sell memory content or personal information.
+MemorySafe contains no MemorySafe Labs analytics or telemetry service that centrally receives your complete local memory database. The weekly version check in Section 3.8 goes to GitHub, not to MemorySafe Labs, and holds no memory content. We do not sell memory content or personal information.
 
 ### 3.7 Plans
 
 A store on your computer has no plan and no limit on how many memories it holds, and MemorySafe on your computer takes no part in any payment. Plans apply only to a MemorySafe account, where a plan sets how many memories the account can hold. Payments for a paid plan are handled by Stripe, as the MemorySafe Cloud privacy policy describes.
+
+### 3.8 The weekly version check
+
+MemorySafe does not update itself. So that you can learn a new version is out, at most once a week MemorySafe on your computer downloads one small file from GitHub, where MemorySafe's releases are published: `https://github.com/MemorySafe-Labs/memorysafe-plugin/releases/latest/download/latest-version.txt`. GitHub sends it from its own file servers, at an address ending in `githubusercontent.com`. The file holds only the latest version number.
+
+The request holds that address and a fixed program name (`memorysafe-update-check`). It holds no memory content, no account, no device identifier, no cookie, and not the version you have installed. It is sent to GitHub, not to MemorySafe Labs, and we do not learn who made it. GitHub receives the internet (IP) address the request came from, as any website does, and handles it under its own privacy statement (Section 7.5).
+
+GitHub counts how many times each release file is downloaded and shows MemorySafe Labs that total, as it does for the installer. We use the total for this file to know roughly how many copies of MemorySafe are in use each week. The total says nothing about who downloaded the file, from where, or how often each copy did.
+
+The version number and the time of the check are kept in MemorySafe's folder on your computer. When a newer version exists, your assistant tells you and asks before updating, and the dashboard shows it. Nothing is installed without your say.
+
+You can switch the check off at the foot of the dashboard, or by setting `MEMORYSAFE_UPDATE_CHECK=0`. While it is off, no request is made and no notice is shown.
 
 ## 4. Why we handle information
 
@@ -124,6 +137,10 @@ We may disclose information if reasonably necessary to comply with law, legal pr
 
 If MemorySafe Labs is involved in a financing, reorganization, merger, acquisition, or sale, information may be disclosed under appropriate confidentiality and legal protections. We will provide notice when required by law before personal information becomes subject to materially different practices.
 
+### 7.5 GitHub, for the weekly version check
+
+The weekly version check in Section 3.8 is a request from your computer to GitHub, which is operated by GitHub, Inc. in the United States. GitHub receives the internet (IP) address the request came from and the fixed program name, and nothing else from MemorySafe. GitHub's privacy statement is available at https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement. Switching the check off (Section 3.8) ends these requests.
+
 We do not sell personal information.
 
 ## 8. Storage location and international processing
@@ -132,7 +149,7 @@ The primary MemorySafe database is stored on the computer running the connector 
 
 Your operating system, backup software, cloud-drive configuration, or device-management tools may copy the local database. Those copies are controlled by the relevant user, organization, or third-party provider.
 
-Content an assistant includes in its own conversation, and, for ChatGPT on macOS, the requests and responses themselves, are processed by that assistant's provider and may be processed outside Quebec or Canada according to the user's account, workspace, and applicable terms with that provider. Support email may also be processed outside Quebec or Canada by the email provider. Privacy laws in another jurisdiction may differ from those in your location.
+Content an assistant includes in its own conversation, and, for ChatGPT on macOS, the requests and responses themselves, are processed by that assistant's provider and may be processed outside Quebec or Canada according to the user's account, workspace, and applicable terms with that provider. Support email may also be processed outside Quebec or Canada by the email provider. The weekly version check (Section 3.8) is answered by GitHub, which may process the request outside Quebec or Canada. Privacy laws in another jurisdiction may differ from those in your location.
 
 ## 9. Retention, forgetting, and deletion
 

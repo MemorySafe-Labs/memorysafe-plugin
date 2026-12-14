@@ -23,11 +23,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" memorysafe-claude-desktop.mcpb --clobber
+            gh release upload "$TAG" memorysafe-claude-desktop.mcpb latest-version.txt --clobber
           else
             prerelease=
             case "${TAG#v}" in *[!0-9.]*) prerelease=--prerelease ;; esac
-            gh release create "$TAG" memorysafe-claude-desktop.mcpb --verify-tag $prerelease \
+            gh release create "$TAG" memorysafe-claude-desktop.mcpb latest-version.txt --verify-tag $prerelease \
               --title "MemorySafe ${TAG#v}" --notes-file notes.md
           fi
       - name: Remove the asset branch

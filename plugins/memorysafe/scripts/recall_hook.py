@@ -35,7 +35,9 @@ says which ones matter.
 What it deliberately does not do
 --------------------------------
 It never writes the store (mode=ro), so a recall shown this way is not counted as one;
-memorysafe_find counts. It injects nothing when the store is absent or empty, and nothing
+memorysafe_find counts. It makes no network request: when a newer MemorySafe has been
+released it adds one line saying so, read from what the server's weekly check recorded
+(memorysafe_chatgpt.update_check). It injects nothing when the store is absent or empty, and nothing
 on a prompt that is not a task. It carries no secret: the server's filters refuse secrets,
 credentials and IDs at capture time, so the store holds none to show.
 
@@ -339,6 +341,22 @@ def session_context(active: int, memories: list[tuple[str, str]]) -> str:
     return "\n".join([head, *lines, tail])
 
 
+def update_notice(database: Path) -> str:
+    """One line when a newer MemorySafe has been released, else "".
+
+    This hook makes no request: the assistant's MemorySafe server asks GitHub for the latest
+    version number once a week and keeps the answer in the state folder, and this reads
+    it. The line is given once a day, and never when the check is switched off."""
+    update_check = _from_src("update_check")
+    if update_check is None:
+        return ""
+    try:
+        host = update_check.detect_host(plugin_path=Path(__file__))
+        return update_check.session_notice(state_dir(database), host) or ""
+    except Exception:  # noqa: BLE001 - a notice must never stop a session from starting
+        return ""
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -355,13 +373,17 @@ def main() -> int:
     database = database_path()
     hosted = hosted_mode(database)
     if event == "SessionStart":
+        notice = update_notice(database)
         if hosted:
             context = _HOSTED_CONTEXT
         else:
             active, memories = carried_memories(database)
-            if not memories:
-                return 0
-            context = session_context(active, memories)
+            # An empty store still gets the line about a new version; nothing else to say.
+            context = session_context(active, memories) if memories else ""
+        if notice:
+            context = f"{context}\n{notice}" if context else notice
+        if not context:
+            return 0
     elif event == "UserPromptSubmit":
         if not isinstance(prompt, str) or len(prompt) > 4000 or not _TASK_RE.search(prompt):
             return 0

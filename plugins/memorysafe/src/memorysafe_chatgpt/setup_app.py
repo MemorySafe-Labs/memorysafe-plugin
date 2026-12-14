@@ -25,6 +25,7 @@ from . import erase as erase_module
 from . import client_identity
 from . import device_link as device_link_module
 from . import storage_mode as storage_mode_module
+from . import update_check
 from .bootstrap_catalog import VERSION
 from .dashboard import dashboard_html, panel_html
 from .doctor import create_support_bundle, find_support_bundle, run_doctor
@@ -229,6 +230,8 @@ def dashboard_payload(paths: SetupPaths) -> dict[str, Any]:
     payload["terms_update_pending"] = bool(consent.get("terms_accepted")) and not accepted_the_current_documents(consent)
     payload["legal_change_note"] = LEGAL_CHANGE_NOTE
     payload["local_plan"] = local_plan_payload(paths, payload)
+    # Read from what the weekly check recorded; opening the dashboard makes no request.
+    payload["update"] = update_check.status(paths.state_dir)
     return payload
 
 
@@ -400,7 +403,7 @@ def save_connection(paths: SetupPaths, runtime_key: str, tunnel_id: str) -> None
 # themselves, and test_legal_documents fails if they drift apart: a consent record
 # naming a version the user was never shown says nothing about what they agreed to.
 TERMS_VERSION = "0.4"
-PRIVACY_VERSION = "0.4"
+PRIVACY_VERSION = "0.5"
 # What the newest change says, shown when someone who accepted an earlier version is asked
 # again. It names the change itself: the banner used to describe the 0.2 change, which
 # would have been wrong the moment the Privacy Policy moved on its own.
@@ -409,7 +412,9 @@ LEGAL_CHANGE_NOTE = (
     "MemorySafe account: memories on this computer have no plan and no limit. The software stays "
     "open source under the Apache License 2.0 and accepting the Terms stays optional. The Privacy "
     "Policy now describes the two hooks that run on this computer in Claude Code and Codex, and "
-    "how to erase a memory for good. Neither describes a beta any more."
+    "how to erase a memory for good. Neither describes a beta any more. The Privacy Policy also "
+    "now describes the weekly check for a new version: one request to GitHub that holds no memory "
+    "content and nothing that identifies you, and that you can switch off on the dashboard."
 )
 
 
@@ -911,6 +916,16 @@ class SetupHandler(BaseHTTPRequestHandler):
             elif path == "/api/link/signout":
                 result = device_link_module.sign_out(self.paths.state_dir)
                 self._json(_assistants_payload(self.paths, ok=True, signed_out=result))
+                return
+            elif path == "/api/update-check":
+                # The switch for the weekly check for a new version. Off means no request
+                # is made at all, and nothing here makes one either way.
+                enabled = payload.get("enabled")
+                if not isinstance(enabled, bool):
+                    self._json({"error": "Choose on or off."}, 400)
+                    return
+                update_check.set_preference(self.paths.state_dir, enabled)
+                self._json({"ok": True, "update": update_check.status(self.paths.state_dir)})
                 return
             elif path == "/api/agents/decision":
                 # The one-time "connect your other assistants too?" answer. Yes connects

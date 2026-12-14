@@ -1,4 +1,4 @@
-# MemorySafe 0.5.3
+# MemorySafe 0.5.4
 
 Private, governed memory for Claude Code, Claude Desktop and Codex, kept in one SQLite
 file on your own computer. macOS, Linux and Windows. Free, and open source under the
@@ -108,7 +108,12 @@ yet, write to contact@memorysafe.ca for early access.
 
 The first time an assistant starts MemorySafe, it downloads uv from GitHub, a Python
 build through uv, hash-pinned packages from PyPI, and the tokenizer data it counts tokens
-with, all into the MemorySafe folder. That takes a minute or two, once. After that,
+with, all into the MemorySafe folder. That takes a minute or two, once. After that, once a
+week MemorySafe asks GitHub for the latest version number, so your assistant can tell you when
+a new version is out and ask before updating. That request holds no memory content and
+nothing that identifies you (GitHub sees the internet address it came from, as any website
+does), and the switch at the foot of the dashboard, or MEMORYSAFE_UPDATE_CHECK=0, turns it
+off. Beyond that,
 nothing leaves this computer, with two exceptions you choose yourself. Connecting another
 assistant to MemorySafe: that assistant's own installer then downloads the plugin from GitHub.
 Choosing "In my cloud account" on the dashboard and signing in: from then on every memory

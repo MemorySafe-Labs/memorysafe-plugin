@@ -349,8 +349,10 @@ def main() -> None:
     _write_utf8_whatever_the_console_is()
     parser = argparse.ArgumentParser(
         prog="memorysafe",
-        description="Read, write and inspect MemorySafe locally. Only `connect --apply` reaches the network, "
-        "through each assistant's own installer.",
+        description="Read, write and inspect MemorySafe locally. No command here reaches the network except "
+        "`connect --apply`, through each assistant's own installer. Separately, once a week MemorySafe asks "
+        "GitHub for the latest version number and sends nothing about you or your memories; "
+        "MEMORYSAFE_UPDATE_CHECK=0 or the dashboard switches that off.",
     )
     parser.add_argument("--install-root", type=Path)
     subparsers = parser.add_subparsers(dest="command", required=True)

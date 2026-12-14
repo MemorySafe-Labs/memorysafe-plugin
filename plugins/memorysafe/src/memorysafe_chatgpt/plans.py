@@ -34,6 +34,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -81,6 +82,33 @@ def full_reason(used: int, limit: int, plan: str) -> str:
     return (
         f"Nothing was saved: this memory store is full ({used:,} of {limit:,} on {plan_name} plan). "
         f"Nothing was removed to make room. {room}"
+    )
+
+
+# The person hears about the limit while there is still room, not first at the save that is
+# refused, and without a note on every save for the last fifth of the plan: once when the
+# store reaches FIRST_NOTICE_SHARE of its plan, then on every save from EVERY_SAVE_SHARE on.
+FIRST_NOTICE_SHARE = 0.8
+EVERY_SAVE_SHARE = 0.9
+
+
+def nearly_full_note(used: int, limit: int, plan: str) -> Optional[str]:
+    """What a save is told when it leaves the store nearly full, or None. Names no memory text."""
+
+    if limit <= 0 or used > limit:
+        return None
+    first = math.ceil(limit * FIRST_NOTICE_SHARE)
+    if used != first and used < math.ceil(limit * EVERY_SAVE_SHARE):
+        return None
+    plan_name = "Free" if plan == FREE else "your"
+    room = (
+        "Forget memories you no longer need, or move to a paid plan for more room."
+        if plan == FREE
+        else "Forget memories you no longer need."
+    )
+    return (
+        f"This memory store holds {used:,} of {limit:,} memories on {plan_name} plan. "
+        f"At {limit:,}, new memories are not saved; nothing is ever removed to make room. {room}"
     )
 
 

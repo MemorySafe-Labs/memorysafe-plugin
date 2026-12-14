@@ -1060,6 +1060,7 @@ class MemoryStore:
             room = getattr(self._backend, "room", lambda _connection, **_: None)(connection, memory_id=memory_id)
             if room is not None and room[0] > room[1]:
                 raise _StoreFull(room[0] - 1, room[1], room[2])
+            room_note = plans.nearly_full_note(*room) if room is not None else None
 
         result = {
             "decision": decision,
@@ -1073,6 +1074,8 @@ class MemoryStore:
         }
         result.update(lifecycle)
         result["evicted_memory_ids"] = evicted
+        if room_note:
+            result["room_note"] = room_note
         if lifecycle.get("replaced_memory_id"):
             result["reason"] = (
                 f"{reason} Replaced {lifecycle['replaced_memory_id']}: "

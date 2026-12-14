@@ -227,6 +227,8 @@ def dashboard_html(
     .error { margin-top: 12px; padding: 10px 12px; border-radius: 9px; display: none; background: var(--bad-bg); color: var(--bad); }
     .notice { margin-top: 12px; display: none; background: var(--tint); border: 1px solid var(--tint-line); color: var(--text); border-radius: 12px; padding: 14px 18px; font-size: 15px; }
     .notice a { color: var(--link); }
+    .notice ul { margin: 8px 0; padding-left: 20px; }
+    .update-setting { margin: 18px 0 0; font-size: 14px; color: var(--dim); }
     /* Brand guide, 17 Nov 2026: rules for selectors that had none of their own. */
     .brand-logo { display: block; margin-right: auto; }
     .brand-logo svg { display: block; height: 40px; width: auto; }
@@ -324,6 +326,7 @@ def dashboard_html(
     </div>
     <div class="support-result" id="support-result" role="status"></div>
 
+    <div class="notice" id="update-notice" role="status"></div>
     <section class="panel agents-panel" id="agents-panel" aria-label="Your assistants" hidden>
       <span class="step-label">Step 1</span>
       <div class="panel-title"><strong>Connect your assistants</strong><span id="agents-note">ON THIS COMPUTER</span></div>
@@ -465,6 +468,7 @@ def dashboard_html(
       <summary><strong>Governance trail</strong><span id="governance-note">EVERY DECISION, WITH ITS REASON</span></summary>
       <div class="memory-list" id="governance"></div>
     </details>
+    <p class="update-setting" id="update-setting" hidden><span id="update-setting-text"></span><button class="agents-link" id="update-toggle" type="button">Turn off</button></p>
     <details class="tech">
       <summary>Technical detail</summary>
       <p id="tech-dupes">—</p>
@@ -483,6 +487,7 @@ def dashboard_html(
     const pendingRequests = new Map();
     let nextRequestId = 1;
     let automaticModeEnabled = false;
+    let updateCheckEnabled = true;
     const byId = (id) => document.getElementById(id);
     const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
     const percentage = (value) => `${Math.round(number(value) * 100)}%`;
@@ -845,9 +850,62 @@ def dashboard_html(
       byId("plan-remove").hidden = plan.plan === "free";
     }
 
+    // The weekly check for a new version: the notice when one exists, and the switch.
+    // Only the local page is sent `update`; without it both stay out of sight.
+    function renderUpdate(update) {
+      const notice = byId("update-notice");
+      const setting = byId("update-setting");
+      if (!update || typeof update !== "object") {
+        notice.style.display = "none";
+        setting.hidden = true;
+        return;
+      }
+      updateCheckEnabled = Boolean(update.enabled);
+      const toggle = byId("update-toggle");
+      toggle.hidden = Boolean(update.switched_off_by_environment);
+      toggle.textContent = updateCheckEnabled ? "Turn off" : "Turn on";
+      toggle.setAttribute("aria-pressed", String(updateCheckEnabled));
+      setText(
+        "update-setting-text",
+        update.switched_off_by_environment
+          ? "The weekly check for a new version is switched off by MEMORYSAFE_UPDATE_CHECK. No request is made."
+          : updateCheckEnabled
+            ? "MemorySafe checks for a new version once a week. It asks GitHub for the latest version number and sends nothing about you or your memories."
+            : "The weekly check for a new version is off. No request is made.",
+      );
+      setting.hidden = false;
+      if (!update.update_available) {
+        notice.style.display = "none";
+        return;
+      }
+      notice.replaceChildren();
+      const head = document.createElement("strong");
+      head.textContent = `MemorySafe ${String(update.latest)} is available. You have ${String(update.installed)}.`;
+      notice.append(head, " Ask your assistant to update MemorySafe, or do it yourself:");
+      const list = document.createElement("ul");
+      (Array.isArray(update.steps) ? update.steps : []).forEach((step) => {
+        const item = document.createElement("li");
+        item.textContent = `${String(step.assistant ?? "")}: ${String(step.text ?? "")}`;
+        list.appendChild(item);
+      });
+      notice.appendChild(list);
+      notice.append("Your memories and settings carry over. ");
+      const url = String(update.release_url ?? "");
+      if (url.startsWith("https://github.com/")) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Open the release page";
+        notice.appendChild(link);
+      }
+      notice.style.display = "block";
+    }
+
     function render(payload) {
       const data = unwrap(payload);
       renderPlan(data.local_plan ?? null);
+      renderUpdate(data.update ?? null);
       const comparison = data.comparison ?? {};
       const recall = data.recall ?? {};
       const liveTokens = data.live_token_metrics ?? {};
@@ -1359,6 +1417,30 @@ def dashboard_html(
       } finally {
         button.disabled = false;
         button.textContent = "Refresh";
+      }
+    });
+
+    byId("update-toggle").addEventListener("click", async () => {
+      const button = byId("update-toggle");
+      button.disabled = true;
+      try {
+        const response = await fetch("/api/update-check", {
+          method: "POST",
+          cache: "no-store",
+          headers: {
+            "Content-Type": "application/json",
+            "X-MemorySafe-Setup-Token": localApiToken,
+          },
+          body: JSON.stringify({ enabled: !updateCheckEnabled }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error ?? "The setting could not be saved.");
+        renderUpdate(payload.update ?? null);
+      } catch (_) {
+        byId("error").textContent = "The check for a new version could not be changed. Your memories were not affected.";
+        byId("error").style.display = "block";
+      } finally {
+        button.disabled = false;
       }
     });
 

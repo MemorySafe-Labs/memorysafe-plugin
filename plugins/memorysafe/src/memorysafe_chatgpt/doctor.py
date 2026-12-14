@@ -806,6 +806,29 @@ def _device_link_check(paths: DoctorPaths) -> dict[str, Any] | None:
     )
 
 
+def _update_check(paths: DoctorPaths) -> dict[str, Any]:
+    """Whether a newer MemorySafe has been released, from what the weekly check recorded.
+
+    The doctor makes no request of its own. "info", never a warning: an older version that
+    works is not a fault, and neither is having switched the check off.
+    """
+    from . import update_check
+
+    state = update_check.status(paths.state_dir)
+    notable = state["update_available"] or not state["enabled"]
+    return _check(
+        "update",
+        "info" if notable else "pass",
+        update_check.summary(state),
+        enabled=state["enabled"],
+        installed=state["installed"],
+        latest=state["latest"],
+        update_available=state["update_available"],
+        last_checked_at=state["last_checked_at"],
+        steps=[f"{step['assistant']}: {step['text']}" for step in state["steps"]],
+    )
+
+
 def run_doctor(install_root: Path | None = None) -> dict[str, Any]:
     paths = DoctorPaths.from_install_root(install_root)
     layout = detect_layout(paths.install_root)
@@ -835,6 +858,7 @@ def run_doctor(install_root: Path | None = None) -> dict[str, Any]:
             if sys.platform == "darwin":
                 checks.append(_launch_services_check())
         checks.append(_runtime_check(paths))
+        checks.append(_update_check(paths))
         if layout.has_plugin:
             checks.append(_registration_check(Path.home()))
             checks.append(_assistants_check(Path.home()))

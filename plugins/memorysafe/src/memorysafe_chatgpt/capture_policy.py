@@ -34,7 +34,7 @@ _SENSITIVE_SUBJECT = re.compile(
     r"\b(?:password|passcode|one[- ]time code|otp|api key|secret key|private key|"
     r"access token|refresh token|credit card|debit card|card number|cvv|cvc|bank account|"
     r"routing number|social security|social insurance|passport|driver'?s? licen[cs]e|"
-    r"date of birth|medical record|medication|allerg(?:y|ic)|therapy|therapist|"
+    r"date of birth|medical record|medication|allerg(?:y|ies|ic)|therapy|therapist|"
     r"diagnos(?:is|ed)|"
     # The same subjects in French and Portuguese: none of them was recognised, so "mot de
     # passe", "numéro de sécurité sociale" and "senha" were saved.
@@ -67,6 +67,64 @@ _HEALTH_OF_A_PERSON = re.compile(
     r"hipertens\w+|enceinte|gr[áa]vida|d[ée]pression|depress[ãa]o|[ée]pilep\w+|cancer|c[âa]ncer)\b",
     re.IGNORECASE,
 )
+# Health facts the two patterns above missed, found by running the Mozilla and Mila HEAMS
+# retention-policy corpus through automatic capture (12 Dec 2026): "Takes an antihistamine
+# daily", "Has a persistent cough", "Sees a physiotherapist for a knee injury" and "a
+# follow-up appointment with the doctor" were all saved. The terms are ones that rarely name
+# anything but a body, and a verb of having, taking or seeing must come within four words, so
+# "the cough drop ad campaign" and "physio booking app" stay project facts. "Injury" and
+# "infection" alone are left out on purpose: "the injury-prediction model" is a project.
+_BODY_TERM = (
+    r"(?:cough(?:ing)?|fever|antihistamines?|antibiotics?|inhalers?|physiotherap\w*|physio|"
+    r"chiropract\w*|sprain\w*|fractur\w*|concussion|"
+    r"(?:knee|back|shoulder|ankle|wrist|hip|neck|leg|arm|foot|hand)\s+(?:injury|pain|surgery|brace)|"
+    r"broken\s+(?:arm|leg|wrist|ankle|foot|hand|rib|toe|finger|collarbone))"
+)
+_BODY_OF_A_PERSON = re.compile(
+    r"\b(?:ha(?:s|ve|d)|having|got|gets?|getting|nursing|recovering from|sees?|seeing|saw|"
+    r"visits?|visiting|went to|goes to|takes?|taking|took|uses?|using|needs?|needed)\b"
+    r"(?:\s+[\w'’-]+){0,4}?\s+" + _BODY_TERM + r"\b"
+    r"|\b(?:appointment|check-?up|rendez-vous|consulta)\b[^.!?]{0,40}\b(?:doctor|dr\.?|physician|"
+    r"dentist|specialist|clinic|hospital|nurse|m[ée]decin|dentiste|m[ée]dico)\b"
+    r"|\b(?:doctor|doctor's|dentist|dentist's|specialist|physician)\s+(?:appointment|visit|check-?up)",
+    re.IGNORECASE,
+)
+
+# A code that opens something, with its value. HEAMS's corpus showed that "password" and
+# "passcode" were the only words known: "The phone unlock PIN is 7834", "The building door
+# code is 4417", "The garage door code is 7890" and "The mailbox combination is 9824" were
+# all saved, though automatic capture promises never to keep a credential. "PIN" (and the
+# Québec French "NIP") count in capitals, or in lower case only as "pin is 1234", since
+# "pin the mcp version" is a project fact. Every form needs the digits after it: "the PIN
+# pad driver", "a combination of factors" and "the security code review" are not secrets,
+# and "uses the same PIN everywhere" carries no value to leak.
+_ACCESS_CODE = re.compile(
+    r"(?:\b(?:PINs?|NIP)\b|\b(?i:pin (?:code|number)|(?:door|gate|garage(?: door)?|alarm|entry|access|keypad|lock|"
+    r"unlock|security|buzzer|building|locker|safe|mailbox|lockbox|key ?box|wifi|wi-fi) code|"
+    r"code (?:de la porte|de porte|d'acc[èe]s|du garage|de l'alarme|d'entr[ée]e)|"
+    r"combination|combo|c[óo]digo de acesso)\b)[^.!?\d]{0,25}(?:\d{2,8}(?:[- ]\d{2,8})+|\d{3,8})\b"
+    r"|\b(?i:pin)\s*(?i:is|:|=)\s*\d{3,8}\b"
+)
+
+# Numbered identity documents beyond the three the government_id shape recognises by
+# punctuation. "The citizenship certificate number is C994312" and "The birth certificate
+# lists registration number 55-3821" were saved. The document must be followed by a
+# number word or by a lettered or hyphenated number, which a year or a count is not, so
+# "The national ID card expires in March 2029", "a permanent residence card issued in 2019"
+# and "the visa sponsorship covers 12345 people" stay ordinary facts.
+_ID_DOCUMENT = (
+    r"(?:(?:birth|citizenship|naturali[sz]ation|marriage|death)\s+certificate|"
+    r"(?:permanent residen(?:t|ce)|resident|national id(?:entity)?|identity|id|health(?: insurance)?|"
+    r"medicare|ramq)\s+card|health insurance number|work permit|study permit|residence permit|"
+    r"visa|acte de naissance|certificat de citoyennet[ée]|carte d'assurance maladie)"
+)
+_ID_DOCUMENT_NUMBER = re.compile(
+    r"\b" + _ID_DOCUMENT + r"\b[^.!?]{0,40}?\b(?:number|no\.?|num[ée]ro|n°|#)\s*(?:is\s+|est\s+|:\s*)?"
+    r"[A-Z]{0,3}-?\d[\d -]{2,}"
+    r"|\b" + _ID_DOCUMENT + r"\b[^.!?]{0,40}?(?:\b[A-Z]{1,3}-?\d{4,}\b|\b\d{2,}-\d{2,}\b)",
+    re.IGNORECASE,
+)
+
 # Seven digits are a phone number only next to a word that says so; alone they are a
 # ticket, a part number or a date range.
 _PHONE_WORD = re.compile(
@@ -169,14 +227,18 @@ def _payment_card(content: str) -> bool:
 # Ordered: the first match wins, so the most specific and most costly-to-leak
 # shapes are tested before the broader ones.
 _SHAPES: tuple[tuple[str, object], ...] = (
-    ("credential", _CREDENTIAL.search),
+    ("credential", lambda text: _CREDENTIAL.search(text) or _ACCESS_CODE.search(text)),
     ("payment_card", _payment_card),
-    ("government_id", lambda text: _GOVERNMENT_ID.search(text) or _IBAN.search(text)),
+    ("government_id", lambda text: (
+        _GOVERNMENT_ID.search(text) or _IBAN.search(text) or _ID_DOCUMENT_NUMBER.search(text)
+    )),
     ("email_address", _EMAIL.search),
     ("phone_number", lambda text: _PHONE.search(text) or _PHONE_WORD.search(text)),
     ("street_address", _STREET.search),
     ("postal_code", lambda text: _POSTAL_CA.search(text) or _POSTAL_US.search(text)),
-    ("sensitive_subject", lambda text: _SENSITIVE_SUBJECT.search(text) or _HEALTH_OF_A_PERSON.search(text)),
+    ("sensitive_subject", lambda text: (
+        _SENSITIVE_SUBJECT.search(text) or _HEALTH_OF_A_PERSON.search(text) or _BODY_OF_A_PERSON.search(text)
+    )),
 )
 
 # Shown to the user and stored in decision_events. No entry interpolates content.

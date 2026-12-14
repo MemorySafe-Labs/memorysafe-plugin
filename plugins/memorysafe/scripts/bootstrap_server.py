@@ -132,6 +132,28 @@ def _install_log_path() -> Path:
     return state_dir / "logs" / "claude-install.log"
 
 
+def _instructions() -> str:
+    """The server instructions, plus one line when a newer MemorySafe has been released.
+
+    In Claude Code and Codex on macOS and Linux the session-start hook carries that line.
+    Claude Desktop has no hooks and they do not run on Windows, so there it rides here.
+    Read from what the weekly check recorded; this makes no request, and any failure
+    leaves the instructions as they are.
+    """
+
+    try:
+        import memorysafe_chatgpt.update_check as update_check
+
+        host = update_check.detect_host(plugin_path=SCRIPT_DIR)
+        if host != update_check.CLAUDE_DESKTOP and os.name != "nt":
+            return SERVER_INSTRUCTIONS
+        state_dir = os.environ.get("MEMORYSAFE_STATE_DIR")
+        notice = update_check.assistant_notice(Path(state_dir), host) if state_dir else None
+    except Exception:  # noqa: BLE001
+        return SERVER_INSTRUCTIONS
+    return f"{SERVER_INSTRUCTIONS} {notice}" if notice else SERVER_INSTRUCTIONS
+
+
 @functools.lru_cache(maxsize=1)
 def _load_degraded_explain():
     """Load degraded_server.py once and cache its explain function.
@@ -567,7 +589,7 @@ class BootstrapProxy:
                         "protocolVersion": PROTOCOL_VERSION,
                         "capabilities": {"tools": {}, "resources": {}},
                         "serverInfo": {"name": "memorysafe", "title": "MemorySafe", "version": VERSION},
-                        "instructions": SERVER_INSTRUCTIONS,
+                        "instructions": _instructions(),
                     },
                 )
             )
