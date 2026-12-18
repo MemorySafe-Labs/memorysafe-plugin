@@ -19,6 +19,7 @@ from .backends import Backend
 from .backends.sqlite import ERASE_UNFINISHED_STATUS, SqliteBackend
 from .recall_context import context_terms
 from . import plans, retention
+from . import retention_rules as retention_rules_module
 
 
 # The numbers here used to be hand-entered constants with no derivation anywhere in
@@ -705,6 +706,92 @@ class MemoryStore:
                 else "Automatic mode is off. Memories are saved only after an explicit request."
             ),
         }
+
+    # The person's own "don't keep" rules (retention_rules.py). One settings row holding a
+    # JSON list, written the way automatic_mode is, so the same statement serves the local
+    # file and the hosted edition, where settings rows are already the person's own under
+    # row-level security and travel in the account-data export.
+    def retention_rules(self) -> list[dict[str, Any]]:
+        with self._session() as connection:
+            row = connection.execute(
+                "SELECT value FROM settings WHERE key = ?", (retention_rules_module.SETTINGS_KEY,)
+            ).fetchone()
+        return retention_rules_module.loads(row["value"] if row else None)
+
+    def _write_retention_rules(self, connection: Any, rules: list[dict[str, Any]]) -> None:
+        connection.execute(
+            f"""
+            INSERT INTO settings(key, value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT({self._backend.settings_conflict_target}) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+            """,
+            (retention_rules_module.SETTINGS_KEY, retention_rules_module.dumps(rules), _now()),
+        )
+
+    def _active_matching(self, connection: Any, rule: dict[str, Any]) -> int:
+        rows = connection.execute(
+            "SELECT content, category FROM memories WHERE state = 'active'"
+        ).fetchall()
+        return sum(
+            1 for row in rows if retention_rules_module.matches(rule, row["content"], row["category"])
+        )
+
+    def add_retention_rule(self, statement: str) -> dict[str, Any]:
+        rule = retention_rules_module.parse(statement)
+        with self._session() as connection:
+            row = connection.execute(
+                "SELECT value FROM settings WHERE key = ?", (retention_rules_module.SETTINGS_KEY,)
+            ).fetchone()
+            rules = retention_rules_module.loads(row["value"] if row else None)
+            existing = next((r for r in rules if retention_rules_module.same(r, rule)), None)
+            if existing is not None:
+                return {
+                    "changed": False,
+                    "rule": existing,
+                    "rules": rules,
+                    "matching_memories": self._active_matching(connection, existing),
+                    "reason": f"Already a rule: automatic capture does not keep {retention_rules_module.label(existing)}.",
+                }
+            if len(rules) >= retention_rules_module.MAX_RULES:
+                raise ValueError(
+                    f"At most {retention_rules_module.MAX_RULES} rules. Remove one before adding another."
+                )
+            rule = {"id": "R-" + uuid.uuid4().hex[:6].upper(), **rule, "created_at": _now()}
+            rules.append(rule)
+            self._write_retention_rules(connection, rules)
+            matching = self._active_matching(connection, rule)
+        # Nothing already stored is touched: a rule governs what is captured from now on.
+        # The count says how many memories already match, so the person can forget them.
+        reason = f"Automatic capture will no longer keep {retention_rules_module.label(rule)}."
+        if matching:
+            reason += (
+                f" {matching} memor{'y' if matching == 1 else 'ies'} already stored match; "
+                "they stay until you forget them."
+            )
+        return {"changed": True, "rule": rule, "rules": rules, "matching_memories": matching, "reason": reason}
+
+    def remove_retention_rule(self, rule: str) -> dict[str, Any]:
+        wanted = " ".join(str(rule).split())
+        with self._session() as connection:
+            row = connection.execute(
+                "SELECT value FROM settings WHERE key = ?", (retention_rules_module.SETTINGS_KEY,)
+            ).fetchone()
+            rules = retention_rules_module.loads(row["value"] if row else None)
+            target = next((r for r in rules if r["id"].lower() == wanted.lower()), None)
+            if target is None and wanted:
+                try:
+                    parsed = retention_rules_module.parse(wanted)
+                except ValueError:
+                    parsed = None
+                if parsed is not None:
+                    target = next((r for r in rules if retention_rules_module.same(r, parsed)), None)
+            if target is None:
+                return {"changed": False, "rule": None, "rules": rules, "matching_memories": None,
+                        "reason": "No rule like that. List the rules to see their ids."}
+            rules = [r for r in rules if r is not target]
+            self._write_retention_rules(connection, rules)
+        return {"changed": True, "rule": target, "rules": rules, "matching_memories": None,
+                "reason": f"Automatic capture may keep {retention_rules_module.label(target)} again."}
 
     def record_automatic_skip(self, reason: str, content: str = "") -> None:
         with self._session() as connection:

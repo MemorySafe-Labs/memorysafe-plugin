@@ -10,7 +10,7 @@ starts behind it.
 from __future__ import annotations
 
 
-VERSION = "0.5.4"
+VERSION = "0.5.5"
 PROTOCOL_VERSION = "2024-11-05"
 
 SERVER_INSTRUCTIONS = (
@@ -94,6 +94,31 @@ TOOLS = [
         "description": "Turn automatic capture on or off, only when the user asks.",
         "inputSchema": _object(
             {"enabled": {"type": "boolean", "description": "On or off."}}, ["enabled"]
+        ),
+        "annotations": _annotations(read_only=False, destructive=False, idempotent=True),
+    },
+    {
+        "name": "memorysafe_retention_rules",
+        "title": "Don't-keep rules",
+        "description": (
+            "List, add or remove the user's rules for what automatic capture must never keep "
+            "(e.g. 'my pets', 'health'), only when the user asks. Explicit remember is unaffected."
+        ),
+        "inputSchema": _object(
+            {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "add", "remove"],
+                    "default": "list",
+                    "description": "What to do.",
+                },
+                "rule": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "default": "",
+                    "description": "Topic in the user's words, or a rule id to remove.",
+                },
+            }
         ),
         "annotations": _annotations(read_only=False, destructive=False, idempotent=True),
     },

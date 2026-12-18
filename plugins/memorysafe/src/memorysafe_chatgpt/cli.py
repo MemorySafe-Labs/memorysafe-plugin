@@ -468,6 +468,13 @@ def main() -> None:
     erase.add_argument("--finish", action="store_true", help="Rewrite the file after an erase that could not.")
     erase.add_argument("--receipts", action="store_true", help="List this computer's erasure receipts.")
     erase.add_argument("--json", action="store_true", dest="as_json")
+    rules = subparsers.add_parser(
+        "rules",
+        help="Your don't-keep rules for automatic capture: list them, add a topic (\"pets\"), or remove one.",
+    )
+    rules.add_argument("--add", metavar="TOPIC", help="A topic automatic capture must never keep, in your words.")
+    rules.add_argument("--remove", metavar="RULE", help="A rule's id or topic.")
+    rules.add_argument("--json", action="store_true", dest="as_json")
     plan = subparsers.add_parser(
         "plan",
         help="Show this computer's plan and how full the store is; --key stores a plan key from your account page.",
@@ -632,6 +639,31 @@ def main() -> None:
             print(json.dumps(result, indent=2, sort_keys=True))
         else:
             _print_import(result)
+        return
+
+    if args.command == "rules":
+        from . import retention_rules
+        from .storage import MemoryStore
+
+        store = MemoryStore(_resolve_database(args.install_root))
+        try:
+            if args.add:
+                result = store.add_retention_rule(args.add)
+            elif args.remove:
+                result = store.remove_retention_rule(args.remove)
+            else:
+                result = {"changed": False, "rules": store.retention_rules(), "reason": ""}
+        except ValueError as problem:
+            raise SystemExit(str(problem)) from None
+        if args.as_json:
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return
+        if result["reason"]:
+            print(result["reason"])
+        if not result["rules"]:
+            print("No rules. Automatic capture refuses only what it refuses for everyone.")
+        for rule in result["rules"]:
+            print(f"{rule['id']}  {retention_rules.label(rule)}  ({rule['statement']})")
         return
 
     if args.command == "plan":

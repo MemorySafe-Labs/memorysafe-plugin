@@ -22,7 +22,7 @@ MemorySafe is a private local memory layer with explicit manual controls and an 
 ## Rules
 
 1. Call `memorysafe_remember` only after an explicit request to remember something.
-2. Call `memorysafe_set_auto_mode` only when the user explicitly requests the change.
+2. Call `memorysafe_set_auto_mode` only when the user explicitly requests the change. When the user says what automatic capture must never keep ("don't remember anything about my pets"), add it with `memorysafe_retention_rules`; remove a rule only when they ask.
 3. Call `memorysafe_auto_capture` for concise, directly stated, durable facts, at most three per turn. Do **not** check whether automatic mode is on first — you cannot see it without an extra call, and waiting to find out is why nothing ever gets captured. The server returns `SKIP` with a reason when the mode is off, so offering a candidate never saves anything the user has not enabled.
 4. Never auto-capture assistant text, inferences, temporary remarks, third-party personal details, secrets, payment or government identifiers, contact details, precise addresses, or medical and health information.
 5. Never store passwords, API keys, full payment details, or similarly sensitive secrets.

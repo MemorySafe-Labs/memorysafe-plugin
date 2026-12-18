@@ -1,4 +1,4 @@
-# MemorySafe 0.5.4
+# MemorySafe 0.5.5
 
 Private, governed memory for Claude Code, Claude Desktop and Codex, kept in one SQLite
 file on your own computer. macOS, Linux and Windows. Free, and open source under the
@@ -50,7 +50,7 @@ last lines say how to add it to your PATH. Then:
     claude plugin marketplace add MemorySafe-Labs/memorysafe-plugin
     claude plugin install memorysafe@memorysafe
 
-Restart Claude Code, run `/mcp`, and confirm `memorysafe` is connected with twelve tools.
+Restart Claude Code, run `/mcp`, and confirm `memorysafe` is connected with thirteen tools.
 
 The plugin adds two hooks that Claude Code runs on this computer, and neither sends anything
 anywhere. One runs when a session starts and hands Claude about a dozen short lines from your

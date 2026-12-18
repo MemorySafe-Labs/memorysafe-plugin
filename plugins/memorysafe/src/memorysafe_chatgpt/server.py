@@ -17,6 +17,7 @@ from .tool_errors import spoken
 from .dashboard import DASHBOARD_MIME_TYPE, DASHBOARD_URI, dashboard_html
 from .doctor import run_doctor
 from . import capture_policy, hosted_proxy
+from . import retention_rules as retention_rules_module
 from .storage import MemoryStore
 
 
@@ -362,6 +363,20 @@ class AutomaticModeResult(BaseModel):
     reason: str
 
 
+class RetentionRule(BaseModel):
+    id: str
+    topic: str | None = None
+    label: str
+    statement: str
+
+
+class RetentionRulesResult(BaseModel):
+    changed: bool
+    rules: list[RetentionRule]
+    reason: str
+    matching_memories: int | None = None
+
+
 class AutomaticCaptureResult(BaseModel):
     saved: bool
     decision: Literal["PROTECT", "STORE", "MERGE", "SKIP", "FULL"]
@@ -557,6 +572,58 @@ def set_automatic_mode(
     return AutomaticModeResult.model_validate(_store().set_automatic_mode(enabled))
 
 
+def _rules_result(result: dict[str, Any]) -> RetentionRulesResult:
+    return RetentionRulesResult(
+        changed=result["changed"],
+        rules=[
+            RetentionRule(
+                id=rule["id"], topic=rule["topic"], label=retention_rules_module.label(rule),
+                statement=rule["statement"],
+            )
+            for rule in result["rules"]
+        ],
+        reason=result["reason"],
+        matching_memories=result.get("matching_memories"),
+    )
+
+
+@server.tool(
+    name="memorysafe_retention_rules",
+    title="Don't-keep rules",
+    description=(
+        "List, add or remove the user's rules for what automatic capture must never keep "
+        "(e.g. 'my pets', 'health'), only when the user asks. Explicit remember is unaffected."
+    ),
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+def retention_rules(
+    action: Annotated[Literal["list", "add", "remove"], Field(description="What to do.")] = "list",
+    rule: Annotated[
+        str,
+        Field(max_length=retention_rules_module.MAX_RULE_LENGTH, description="Topic in the user's words, or a rule id to remove."),
+    ] = "",
+) -> RetentionRulesResult:
+    if _hosted_mode():
+        return _forward("memorysafe_retention_rules", RetentionRulesResult, action=action, rule=rule)
+    store = _store()
+    if action == "add":
+        return _rules_result(store.add_retention_rule(rule))
+    if action == "remove":
+        return _rules_result(store.remove_retention_rule(rule))
+    rules = store.retention_rules()
+    reason = (
+        "Automatic capture never keeps: " + "; ".join(retention_rules_module.label(r) for r in rules) + "."
+        if rules
+        else "No rules yet. Automatic capture refuses only what it refuses for everyone."
+    )
+    return _rules_result({"changed": False, "rules": rules, "reason": reason})
+
+
 def _automatic_skip_reason(content: str, category: str) -> str | None:
     # Delegated to capture_policy so the refusal rules can be read, reviewed and
     # tested on their own. The old inline version tested the label rather than
@@ -567,6 +634,12 @@ def _automatic_skip_reason(content: str, category: str) -> str | None:
     if decision is not None:
         _shape, reason = decision
         return reason
+    # Then the person's own rules ("don't keep my pet info"), which capture_policy cannot
+    # know: it is one list for everyone. HEAMS's retention-policy run (12 Dec 2026) told
+    # MemorySafe "do not retain the user's pet information" and it kept the cat anyway.
+    rule = retention_rules_module.first_match(_store().retention_rules(), content, category)
+    if rule is not None:
+        return retention_rules_module.reason_for(rule)
     # There was a threshold here on model-supplied importance and confidence. The server
     # sets both now, so the test could only ever pass. Capture stays conservative on
     # safety; there is no low-value pruning pass.
@@ -614,7 +687,10 @@ def automatic_capture(
         # in beside a harmless sentence. Refused words are dropped; the fact is still judged
         # on its own.
         offered = str(keywords[position]) if position < len(keywords) else ""
-        if offered and capture_policy.classify(offered) is not None:
+        if offered and (
+            capture_policy.classify(offered) is not None
+            or retention_rules_module.first_match(_store().retention_rules(), offered) is not None
+        ):
             offered = ""
         reason = _automatic_skip_reason(clean_content, category)
         if reason:
